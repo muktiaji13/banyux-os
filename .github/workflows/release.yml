@@ -50,6 +50,8 @@ jobs:
           sudo apt-get install -y "./dist/banyux-desktop-base_${APP_VERSION}_all.deb"
           test -f /etc/skel/.zshrc
           test -f /usr/share/banyux-os/plymouth/splash.script
+          test -f /usr/share/plymouth/themes/banyux-os/splash.script
+          test -x /usr/share/initramfs-tools/hooks/banyux-plymouth-label
           test -f /usr/share/banyux-os/os-release
           sudo apt-get remove -y banyux-desktop-base
 

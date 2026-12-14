@@ -97,12 +97,14 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
 
     plymouth_dir = configs / "plymouth" / "banyux-os"
     plymouth_dst = pkg_root / "usr" / "share" / "banyux-os" / "plymouth"
+    theme_dst = pkg_root / "usr" / "share" / "plymouth" / "themes" / "banyux-os"
     plymouth_files = [
         plymouth_dir / "banyux-os.plymouth",
         plymouth_dir / "splash.script",
         *sorted(plymouth_dir.glob("*.png")),
     ]
-    copies.extend((src, plymouth_dst / src.name, 0o644) for src in plymouth_files)
+    for target_dir in (plymouth_dst, theme_dst):
+        copies.extend((src, target_dir / src.name, 0o644) for src in plymouth_files)
 
     total_bytes = 0
     for src, dst, mode in copies:
@@ -112,6 +114,35 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
         shutil.copyfile(src, dst)
         os.chmod(dst, mode)
         total_bytes += dst.stat().st_size
+
+    hook_path = (
+        pkg_root / "usr" / "share" / "initramfs-tools" / "hooks" / "banyux-plymouth-label"
+    )
+    hook_path.parent.mkdir(parents=True, exist_ok=True)
+    hook_text = (
+        "#!/bin/sh\n"
+        "PREREQ=\"plymouth\"\n"
+        "prereqs()\n"
+        "{\n"
+        "    echo \"$PREREQ\"\n"
+        "}\n"
+        "case $1 in\n"
+        "prereqs)\n"
+        "    prereqs\n"
+        "    exit 0\n"
+        "    ;;\n"
+        "esac\n"
+        "\n"
+        ". /usr/share/initramfs-tools/hook-functions\n"
+        "\n"
+        "PANGO_SO=\"/usr/lib/x86_64-linux-gnu/plymouth/label-pango.so\"\n"
+        "if [ ! -e \"${DESTDIR}${PANGO_SO}\" ] && [ -f \"${PANGO_SO}\" ]; then\n"
+        "    copy_exec \"${PANGO_SO}\" /usr/lib/x86_64-linux-gnu/plymouth/\n"
+        "fi\n"
+    )
+    hook_path.write_text(hook_text, encoding="utf-8")
+    os.chmod(hook_path, 0o755)
+    total_bytes += hook_path.stat().st_size
 
     copyright_path = pkg_root / "usr" / "share" / "doc" / "banyux-desktop-base" / "copyright"
     copyright_path.parent.mkdir(parents=True, exist_ok=True)
@@ -143,16 +174,55 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
         f"Installed-Size: {installed_kib}\n"
         "Depends: base-files\n"
         "Recommends: zsh, zsh-autosuggestions, zsh-syntax-highlighting\n"
+        "Suggests: plymouth, plymouth-label, initramfs-tools\n"
         "Section: metapackages\n"
         "Priority: optional\n"
         "Homepage: https://github.com/muktiaji13/banyux-os\n"
-        "Description: BANYUX OS desktop themes, Zsh shell config, and base templates\n"
-        " Provides canonical BANYUX OS shell defaults (/etc/skel/.zshrc), Plymouth\n"
-        " splash script templates, LightDM session policies, and OS release templates.\n"
+        "Description: BANYUX OS desktop themes, animated Plymouth splash, and base configs\n"
+        " Installs the animated BANYUX OS Plymouth boot splash, initramfs label hook,\n"
+        " shell defaults (/etc/skel/.zshrc), LightDM policies, and OS release templates.\n"
     )
     control_path = control_dir / "control"
     control_path.write_text(control_text, encoding="utf-8")
     os.chmod(control_path, 0o644)
+
+    postinst_text = (
+        "#!/bin/sh\n"
+        "set -e\n"
+        "if [ \"$1\" = \"configure\" ]; then\n"
+        "    if command -v update-alternatives >/dev/null 2>&1 && [ -f /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth ]; then\n"
+        "        update-alternatives --install \\\n"
+        "            /usr/share/plymouth/themes/default.plymouth default.plymouth \\\n"
+        "            /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth 200 || true\n"
+        "        update-alternatives --set \\\n"
+        "            default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth || true\n"
+        "    fi\n"
+        "    if command -v update-initramfs >/dev/null 2>&1 && [ -d /boot ]; then\n"
+        "        if ls /boot/initrd.img-* >/dev/null 2>&1; then\n"
+        "            update-initramfs -u -k all 2>/dev/null || update-initramfs -u || true\n"
+        "        fi\n"
+        "    fi\n"
+        "fi\n"
+        "exit 0\n"
+    )
+    postinst_path = control_dir / "postinst"
+    postinst_path.write_text(postinst_text, encoding="utf-8")
+    os.chmod(postinst_path, 0o755)
+
+    prerm_text = (
+        "#!/bin/sh\n"
+        "set -e\n"
+        "if [ \"$1\" = \"remove\" ] || [ \"$1\" = \"deconfigure\" ]; then\n"
+        "    if command -v update-alternatives >/dev/null 2>&1; then\n"
+        "        update-alternatives --remove \\\n"
+        "            default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth || true\n"
+        "    fi\n"
+        "fi\n"
+        "exit 0\n"
+    )
+    prerm_path = control_dir / "prerm"
+    prerm_path.write_text(prerm_text, encoding="utf-8")
+    os.chmod(prerm_path, 0o755)
 
 
 def build_deb(out_dir: pathlib.Path, version: str) -> pathlib.Path:
