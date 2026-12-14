@@ -1,0 +1,169 @@
+# BANYUX OS Kali-style Zsh configuration
+
+setopt autocd
+setopt interactivecomments
+setopt notify
+setopt numericglobsort
+setopt prompt_subst
+
+# Persistent shared command history
+HISTFILE="${HOME}/.zsh_history"
+HISTSIZE=10000
+SAVEHIST=20000
+setopt appendhistory
+setopt inc_append_history
+setopt share_history
+setopt hist_expire_dups_first
+setopt hist_ignore_dups
+setopt hist_ignore_all_dups
+setopt hist_ignore_space
+setopt hist_find_no_dups
+setopt hist_verify
+
+# Word boundaries (match bash/Kali behavior)
+WORDCHARS=${WORDCHARS//\/}
+
+# Emacs line editing and standard navigation keys
+bindkey -e
+bindkey ' ' magic-space
+bindkey '^[[H' beginning-of-line
+bindkey '^[OH' beginning-of-line
+bindkey '^[[1~' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[OF' end-of-line
+bindkey '^[[4~' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[3;5~' kill-word
+bindkey '^H' backward-kill-word
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[5C' forward-word
+bindkey '^[[5D' backward-word
+bindkey '^[[A' history-beginning-search-backward
+bindkey '^[[B' history-beginning-search-forward
+bindkey '^[OA' history-beginning-search-backward
+bindkey '^[OB' history-beginning-search-forward
+bindkey '^[[Z' reverse-menu-complete
+
+# Completion system
+mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
+autoload -Uz compinit
+compinit -u -d "${XDG_CACHE_HOME:-$HOME/.cache}/zcompdump"
+zstyle ':completion:*:*:*:*:*' menu select
+zstyle ':completion:*' auto-description 'specify: %d'
+zstyle ':completion:*' completer _expand _complete
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*' 'l:|=* r:|=*'
+zstyle ':completion:*' rehash true
+zstyle ':completion:*' select-prompt '%SScrolling active: current selection at %p%s'
+zstyle ':completion:*' use-compctl false
+zstyle ':completion:*' verbose true
+zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,cmd'
+
+# Colors & useful aliases
+if [ -x /usr/bin/dircolors ]; then
+    test -r ~/.dircolors && eval "$(dircolors -b ~/.dircolors)" || eval "$(dircolors -b)"
+    export LS_COLORS="$LS_COLORS:ow=30;44:"
+    zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+    alias ls='ls --color=auto'
+    alias dir='dir --color=auto'
+    alias grep='grep --color=auto'
+    alias fgrep='fgrep --color=auto'
+    alias egrep='egrep --color=auto'
+    alias diff='diff --color=auto'
+    alias ip='ip --color=auto'
+fi
+
+alias ll='ls -lh'
+alias la='ls -A'
+alias l='ls -CF'
+
+export LESS_TERMCAP_mb=$'\E[1;31m'
+export LESS_TERMCAP_md=$'\E[1;36m'
+export LESS_TERMCAP_me=$'\E[0m'
+export LESS_TERMCAP_so=$'\E[01;33m'
+export LESS_TERMCAP_se=$'\E[0m'
+export LESS_TERMCAP_us=$'\E[1;32m'
+export LESS_TERMCAP_ue=$'\E[0m'
+
+# 2-line Kali-inspired BANYUX Blue prompt
+NEWLINE_BEFORE_PROMPT=yes
+precmd() {
+    if [ "$NEWLINE_BEFORE_PROMPT" = yes ]; then
+        if [ -z "${_BANYUX_PROMPT_NEWLINE:-}" ]; then
+            _BANYUX_PROMPT_NEWLINE=1
+        else
+            print ""
+        fi
+    fi
+}
+
+configure_banyux_prompt() {
+    if [ "${TERM:-}" = "linux" ]; then
+        if [ "$EUID" -eq 0 ]; then
+            PROMPT=$'%F{blue}+--(%B%F{red}%n@%m%b%F{blue})-[%B%F{white}%~%b%F{blue}]\n`->%B%F{red}#%b%f '
+        else
+            PROMPT=$'%F{blue}+--(%B%F{cyan}%n@%m%b%F{blue})-[%B%F{white}%~%b%F{blue}]\n`->%B%F{cyan}>%b%f '
+        fi
+    else
+        if [ "$EUID" -eq 0 ]; then
+            PROMPT=$'%F{33}┌──(%B%F{196}%n@%m%b%F{33})-[%B%F{255}%~%b%F{33}]\n└─%B%F{196}#%b%f '
+        else
+            PROMPT=$'%F{33}┌──(%B%F{45}%n@%m%b%F{33})-[%B%F{255}%~%b%F{33}]\n└─%B%F{45}➜%b%f '
+        fi
+    fi
+    RPROMPT=''
+}
+configure_banyux_prompt
+
+# Command syntax highlighting (green valid command/sudo, red invalid command, underlined existing paths)
+if [ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]; then
+    . /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets pattern)
+    ZSH_HIGHLIGHT_STYLES[default]='none'
+    ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=red,bold'
+    ZSH_HIGHLIGHT_STYLES[reserved-word]='fg=cyan,bold'
+    ZSH_HIGHLIGHT_STYLES[suffix-alias]='fg=green,underline'
+    ZSH_HIGHLIGHT_STYLES[global-alias]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[precommand]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=blue,bold'
+    ZSH_HIGHLIGHT_STYLES[autodirectory]='fg=green,underline'
+    ZSH_HIGHLIGHT_STYLES[path]='underline'
+    ZSH_HIGHLIGHT_STYLES[path_pathseparator]='underline'
+    ZSH_HIGHLIGHT_STYLES[path_prefix]='none'
+    ZSH_HIGHLIGHT_STYLES[path_prefix_pathseparator]='none'
+    ZSH_HIGHLIGHT_STYLES[globbing]='fg=blue,bold'
+    ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=blue,bold'
+    ZSH_HIGHLIGHT_STYLES[command-substitution]='none'
+    ZSH_HIGHLIGHT_STYLES[command-substitution-delimiter]='fg=magenta,bold'
+    ZSH_HIGHLIGHT_STYLES[process-substitution]='none'
+    ZSH_HIGHLIGHT_STYLES[process-substitution-delimiter]='fg=magenta,bold'
+    ZSH_HIGHLIGHT_STYLES[single-hyphen-option]='fg=cyan'
+    ZSH_HIGHLIGHT_STYLES[double-hyphen-option]='fg=cyan'
+    ZSH_HIGHLIGHT_STYLES[back-quoted-argument]='none'
+    ZSH_HIGHLIGHT_STYLES[back-quoted-argument-delimiter]='fg=blue,bold'
+    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=yellow'
+    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=yellow'
+    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]='fg=yellow'
+    ZSH_HIGHLIGHT_STYLES[rc-quote]='fg=magenta'
+    ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument]='fg=magenta,bold'
+    ZSH_HIGHLIGHT_STYLES[back-double-quoted-argument]='fg=magenta,bold'
+    ZSH_HIGHLIGHT_STYLES[back-dollar-quoted-argument]='fg=magenta,bold'
+    ZSH_HIGHLIGHT_STYLES[assign]='none'
+    ZSH_HIGHLIGHT_STYLES[redirection]='fg=blue,bold'
+    ZSH_HIGHLIGHT_STYLES[comment]='fg=244,bold'
+    ZSH_HIGHLIGHT_STYLES[named-fd]='none'
+    ZSH_HIGHLIGHT_STYLES[numeric-fd]='none'
+    ZSH_HIGHLIGHT_STYLES[arg0]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[command]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[hashed-command]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[builtin]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[function]='fg=green,bold'
+    ZSH_HIGHLIGHT_STYLES[alias]='fg=green,bold'
+fi
+
+# History autosuggestions (remembers previous commands while typing)
+if [ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]; then
+    . /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=244'
+    ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+fi

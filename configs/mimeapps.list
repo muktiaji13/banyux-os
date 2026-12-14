@@ -1,0 +1,12 @@
+[Default Applications]
+x-scheme-handler/http=org.banyux.Browser.desktop
+x-scheme-handler/https=org.banyux.Browser.desktop
+text/html=org.banyux.Browser.desktop
+x-scheme-handler/trash=org.banyux.FileManager.desktop
+inode/directory=org.banyux.FileManager.desktop
+
+[Added Associations]
+x-scheme-handler/http=org.banyux.Browser.desktop;org.banyux.RustBrowser.desktop;
+x-scheme-handler/https=org.banyux.Browser.desktop;org.banyux.RustBrowser.desktop;
+inode/directory=org.banyux.FileManager.desktop;
+x-scheme-handler/trash=org.banyux.FileManager.desktop;

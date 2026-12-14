@@ -1,0 +1,99 @@
+name: Release BANYUX OS
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-and-verify:
+    name: Build Base Package & Verify Repo
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check style and secret hygiene
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path('.')
+          bad_dashes = re.compile(r'[\u2013\u2014]')
+          for p in root.rglob('*'):
+              if '.git' in p.parts or p.name == 'LICENSE' or not p.is_file():
+                  continue
+              try:
+                  text = p.read_text(encoding='utf-8')
+              except UnicodeDecodeError:
+                  continue
+              if bad_dashes.search(text):
+                  print(f'Forbidden em/en-dash in {p}', file=sys.stderr)
+                  sys.exit(1)
+          print('Style hygiene check passed.')
+          PY
+          bash -n scripts/apply-cubic-chroot.sh scripts/verify-iso.sh
+          python3 scripts/upload-iso-release.py --help >/dev/null
+
+      - name: Build banyux-desktop-base .deb and checksums
+        run: |
+          python3 scripts/build-desktop-base-deb.py
+          APP_VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "APP_VERSION=${APP_VERSION}" >> "${GITHUB_ENV}"
+          dpkg-deb -I "dist/banyux-desktop-base_${APP_VERSION}_all.deb"
+          dpkg-deb -c "dist/banyux-desktop-base_${APP_VERSION}_all.deb"
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Test .deb install and removal on Ubuntu 24.04
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y "./dist/banyux-desktop-base_${APP_VERSION}_all.deb"
+          test -f /etc/skel/.zshrc
+          test -f /usr/share/banyux-os/plymouth/splash.script
+          test -f /usr/share/banyux-os/os-release
+          sudo apt-get remove -y banyux-desktop-base
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: banyux-os-dist-assets
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-and-verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: banyux-os-dist-assets
+          path: dist-assets
+
+      - name: Verify SHA256SUMS and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd dist-assets && sha256sum -c SHA256SUMS)
+          TAG_NAME="${GITHUB_REF_NAME}"
+          NOTES_FILE="packaging/release/RELEASE_NOTES_${TAG_NAME}.md"
+          if gh release view "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" dist-assets/* --repo "${GITHUB_REPOSITORY}" --clobber
+          elif [[ -f "${NOTES_FILE}" ]]; then
+            gh release create "${TAG_NAME}" dist-assets/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --verify-tag \
+              --title "BANYUX OS ${TAG_NAME} (Nexus)" \
+              --notes-file "${NOTES_FILE}"
+          else
+            gh release create "${TAG_NAME}" dist-assets/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --verify-tag \
+              --title "BANYUX OS ${TAG_NAME} (Nexus)" \
+              --generate-notes
+          fi

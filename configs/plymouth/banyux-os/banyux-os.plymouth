@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BANYUX OS
+Description=BANYUX OS Boot Splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/banyux-os
+ScriptFile=/usr/share/plymouth/themes/banyux-os/splash.script
