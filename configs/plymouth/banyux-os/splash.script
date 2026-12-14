@@ -1,53 +1,258 @@
+# BANYUX OS animated boot splash script (Plymouth script plugin).
+# Stage 1: Centered B emblem with soft sapphire ambient glow.
+# Stage 2: B glides smoothly left while "anyux" and "OS" reveal to form "Banyux OS".
+# Stage 3: Settled lockup with sleek glowing capsule loading indicator.
+
 Window.SetBackgroundTopColor(0.0549, 0.0941, 0.1882);
 Window.SetBackgroundBottomColor(0.0549, 0.0941, 0.1882);
 
-logo.image = Image("logo.png");
-logo.sprite = Sprite(logo.image);
-logo_x = Window.GetX() + Window.GetWidth() / 2 - logo.image.GetWidth() / 2;
-logo_y = Window.GetY() + Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 20;
-logo.sprite.SetPosition(logo_x, logo_y, 100);
+# Optical spacing & shared strip metrics matching generate-plymouth-assets.py.
+GAP_B_ANYUX = -1;
+GAP_ANYUX_OS = 18;
+LOGO_TARGET_H = 76;
+BASELINE_Y = 94;
+PILL_CORE_W = 92;
+PILL_PAD_X = 12;
+PILL_PAD_Y = 10;
 
-message_sprite = Sprite();
-message_sprite.SetPosition(0, 0, 10000);
+imgs.b = Image("logo_b.png");
+imgs.glow = Image("b_glow.png");
+imgs.anyux = Image("text_anyux.png");
+imgs.os = Image("text_os.png");
+imgs.track = Image("loader_track.png");
+imgs.pill = Image("loader_pill.png");
 
-hint_sprite = Sprite();
-hint_sprite.SetPosition(0, 0, 10000);
+imgs.b_w = imgs.b.GetWidth();
+imgs.b_h = imgs.b.GetHeight();
+imgs.glow_w = imgs.glow.GetWidth();
+imgs.glow_h = imgs.glow.GetHeight();
+imgs.anyux_w = imgs.anyux.GetWidth();
+imgs.os_w = imgs.os.GetWidth();
+imgs.track_w = imgs.track.GetWidth();
+
+sprites.glow = Sprite(imgs.glow);
+sprites.anyux = Sprite(imgs.anyux);
+sprites.os = Sprite(imgs.os);
+sprites.b = Sprite(imgs.b);
+sprites.track = Sprite(imgs.track);
+sprites.pill = Sprite(imgs.pill);
+
+sprites.msg = Sprite();
+sprites.hint = Sprite();
+sprites.pw_prompt = Sprite();
+sprites.pw_dots = Sprite();
+
+sprites.anyux.SetOpacity(0);
+sprites.os.SetOpacity(0);
+sprites.track.SetOpacity(0);
+sprites.pill.SetOpacity(0);
+sprites.msg.SetOpacity(0);
+sprites.hint.SetOpacity(0);
+sprites.pw_prompt.SetOpacity(0);
+sprites.pw_dots.SetOpacity(0);
+
+# Use a top-level hash for mutable state so callbacks mutate global state directly.
+state.mode = Plymouth.GetMode();
+if (state.mode == "shutdown" || state.mode == "reboot") {
+    state.tick = 40;
+} else {
+    state.tick = 0;
+}
+state.status = "normal";
+state.boot_progress = 0.0;
+
+fun clamp01(val) {
+    return Math.Clamp(val, 0.0, 1.0);
+}
+
+fun ease_out_quart(t) {
+    u = 1.0 - clamp01(t);
+    return 1.0 - (u * u * u * u);
+}
+
+fun ease_in_out_cubic(t) {
+    x = clamp01(t);
+    if (x < 0.5) {
+        return 4.0 * x * x * x;
+    }
+    p = -2.0 * x + 2.0;
+    return 1.0 - (p * p * p) / 2.0;
+}
+
+fun render_scene() {
+    win_x = Window.GetX();
+    win_y = Window.GetY();
+    win_w = Window.GetWidth();
+    win_h = Window.GetHeight();
+
+    center_x = win_x + win_w / 2;
+    lockup_y = win_y + win_h * 0.45 - imgs.b_h / 2;
+
+    total_w = imgs.b_w + GAP_B_ANYUX + imgs.anyux_w + GAP_ANYUX_OS + imgs.os_w;
+    b_start_x = center_x - imgs.b_w / 2;
+    b_target_x = center_x - total_w / 2;
+    anyux_target_x = b_target_x + imgs.b_w + GAP_B_ANYUX;
+    os_target_x = anyux_target_x + imgs.anyux_w + GAP_ANYUX_OS;
+
+    slide_t = ease_out_quart((state.tick - 42) / 40.0);
+    b_x = b_start_x + (b_target_x - b_start_x) * slide_t;
+
+    a_t = (state.tick - 46) / 36.0;
+    a_ease = ease_out_quart(a_t);
+    a_alpha = ease_in_out_cubic(clamp01(a_t * 1.45));
+    a_x = anyux_target_x + 48 * (1.0 - a_ease);
+
+    o_t = (state.tick - 52) / 36.0;
+    o_ease = ease_out_quart(o_t);
+    o_alpha = ease_in_out_cubic(clamp01(o_t * 1.45));
+    o_x = os_target_x + 64 * (1.0 - o_ease);
+
+    glow_fade = 0.35 + 0.65 * ease_in_out_cubic(state.tick / 18.0);
+    glow_alpha = glow_fade * (0.78 + 0.22 * Math.Sin(state.tick * 0.08));
+    glow_x = b_x + imgs.b_w / 2 - imgs.glow_w / 2;
+    glow_y = lockup_y + (BASELINE_Y - LOGO_TARGET_H / 2) - imgs.glow_h / 2;
+
+    sprites.glow.SetPosition(Math.Int(glow_x), Math.Int(glow_y), 1);
+    sprites.glow.SetOpacity(glow_alpha);
+
+    sprites.anyux.SetPosition(Math.Int(a_x), Math.Int(lockup_y), 2);
+    sprites.anyux.SetOpacity(a_alpha);
+
+    sprites.os.SetPosition(Math.Int(o_x), Math.Int(lockup_y), 3);
+    sprites.os.SetOpacity(o_alpha);
+
+    sprites.b.SetPosition(Math.Int(b_x), Math.Int(lockup_y), 4);
+    sprites.b.SetOpacity(1);
+
+    track_x = center_x - imgs.track_w / 2;
+    track_y = lockup_y + imgs.b_h + 22;
+
+    if (state.status == "normal") {
+        loader_alpha = ease_in_out_cubic((state.tick - 84) / 16.0);
+        sprites.track.SetPosition(Math.Int(track_x), Math.Int(track_y), 5);
+        sprites.track.SetOpacity(loader_alpha);
+
+        phase_ticks = Math.Max(0, state.tick - 84);
+        pos = 0.5 - 0.5 * Math.Cos(phase_ticks * Math.Pi / 75.0);
+        travel = imgs.track_w - PILL_CORE_W;
+        pill_x = track_x - PILL_PAD_X + travel * pos;
+        pill_y = track_y - PILL_PAD_Y;
+
+        sprites.pill.SetPosition(Math.Int(pill_x), Math.Int(pill_y), 6);
+        sprites.pill.SetOpacity(loader_alpha);
+    } else {
+        sprites.track.SetOpacity(0);
+        sprites.pill.SetOpacity(0);
+    }
+}
+
+fun refresh_callback() {
+    state.tick = state.tick + 1;
+    render_scene();
+}
+
+fun boot_progress_callback(duration, progress) {
+    state.boot_progress = progress;
+}
 
 fun display_message_callback(text) {
     if (!text || text == "") {
-        message_sprite.SetOpacity(0);
-        hint_sprite.SetOpacity(0);
+        sprites.msg.SetOpacity(0);
+        sprites.hint.SetOpacity(0);
         return;
     }
 
+    win_x = Window.GetX();
+    win_y = Window.GetY();
+    win_w = Window.GetWidth();
+    win_h = Window.GetHeight();
+    center_x = win_x + win_w / 2;
+    base_y = win_y + win_h * 0.45 + imgs.b_h / 2 + 48;
+
     msg_img = Image.Text(text, 0.91, 0.95, 0.99);
-    msg_x = Window.GetX() + Window.GetWidth() / 2 - msg_img.GetWidth() / 2;
-    msg_y = logo_y + logo.image.GetHeight() + 32;
-    message_sprite.SetImage(msg_img);
-    message_sprite.SetPosition(msg_x, msg_y, 10000);
-    message_sprite.SetOpacity(1);
+    msg_x = Math.Int(center_x - msg_img.GetWidth() / 2);
+    sprites.msg.SetImage(msg_img);
+    sprites.msg.SetPosition(msg_x, Math.Int(base_y), 100);
+    sprites.msg.SetOpacity(1);
 
     if (StringString(text, "ENTER") != NULL || StringString(text, "Enter") != NULL) {
         hint_img = Image.Text("[ Tekan tombol ENTER untuk lanjut Reboot ]", 0.35, 0.73, 1.0);
-        hint_x = Window.GetX() + Window.GetWidth() / 2 - hint_img.GetWidth() / 2;
-        hint_y = logo_y + logo.image.GetHeight() + 62;
-        hint_sprite.SetImage(hint_img);
-        hint_sprite.SetPosition(hint_x, hint_y, 10000);
-        hint_sprite.SetOpacity(1);
+        hint_x = Math.Int(center_x - hint_img.GetWidth() / 2);
+        sprites.hint.SetImage(hint_img);
+        sprites.hint.SetPosition(hint_x, Math.Int(base_y + 30), 100);
+        sprites.hint.SetOpacity(1);
     } else {
-        hint_sprite.SetOpacity(0);
+        sprites.hint.SetOpacity(0);
     }
 }
 
 fun hide_message_callback(text) {
-    message_sprite.SetOpacity(0);
-    hint_sprite.SetOpacity(0);
+    sprites.msg.SetOpacity(0);
+    sprites.hint.SetOpacity(0);
+}
+
+fun display_password_callback(prompt, bullets) {
+    state.status = "password";
+    if (state.tick < 92) {
+        state.tick = 92;
+    }
+    render_scene();
+
+    win_x = Window.GetX();
+    win_y = Window.GetY();
+    win_w = Window.GetWidth();
+    win_h = Window.GetHeight();
+    center_x = win_x + win_w / 2;
+    prompt_y = Math.Int(win_y + win_h * 0.45 + imgs.b_h / 2 + 20);
+
+    label = prompt;
+    if (!label || label == "") {
+        label = "Masukkan passphrase disk:";
+    }
+    p_img = Image.Text(label, 0.91, 0.95, 0.99);
+    sprites.pw_prompt.SetImage(p_img);
+    sprites.pw_prompt.SetPosition(Math.Int(center_x - p_img.GetWidth() / 2), prompt_y, 102);
+    sprites.pw_prompt.SetOpacity(1);
+
+    count = Math.Clamp(bullets, 0, 48);
+    stars = "";
+    for (i = 0; i < count; i++) {
+        if (i == 0) {
+            stars = "*";
+        } else {
+            stars = stars + " *";
+        }
+    }
+    if (count > 0) {
+        d_img = Image.Text(stars, 0.38, 0.78, 1.0);
+        sprites.pw_dots.SetImage(d_img);
+        sprites.pw_dots.SetPosition(Math.Int(center_x - d_img.GetWidth() / 2), prompt_y + 28, 102);
+        sprites.pw_dots.SetOpacity(1);
+    } else {
+        sprites.pw_dots.SetOpacity(0);
+    }
+}
+
+fun display_normal_callback() {
+    state.status = "normal";
+    sprites.pw_prompt.SetOpacity(0);
+    sprites.pw_dots.SetOpacity(0);
+    render_scene();
 }
 
 fun quit_callback() {
-    logo.sprite.SetOpacity(1);
+    if (state.tick < 92) {
+        state.tick = 92;
+    }
+    render_scene();
 }
 
+render_scene();
+
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
 Plymouth.SetMessageFunction(display_message_callback);
 Plymouth.SetDisplayMessageFunction(display_message_callback);
 Plymouth.SetHideMessageFunction(hide_message_callback);

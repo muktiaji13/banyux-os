@@ -84,16 +84,6 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
         (configs / "casper.conf", pkg_root / "usr" / "share" / "banyux-os" / "casper.conf", 0o644),
         (configs / "mimeapps.list", pkg_root / "usr" / "share" / "banyux-os" / "mimeapps.list", 0o644),
         (
-            configs / "plymouth" / "banyux-os" / "banyux-os.plymouth",
-            pkg_root / "usr" / "share" / "banyux-os" / "plymouth" / "banyux-os.plymouth",
-            0o644,
-        ),
-        (
-            configs / "plymouth" / "banyux-os" / "splash.script",
-            pkg_root / "usr" / "share" / "banyux-os" / "plymouth" / "splash.script",
-            0o644,
-        ),
-        (
             configs / "lightdm" / "60-banyux-session.conf",
             pkg_root / "usr" / "share" / "banyux-os" / "lightdm" / "60-banyux-session.conf",
             0o644,
@@ -104,6 +94,15 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
             0o644,
         ),
     ]
+
+    plymouth_dir = configs / "plymouth" / "banyux-os"
+    plymouth_dst = pkg_root / "usr" / "share" / "banyux-os" / "plymouth"
+    plymouth_files = [
+        plymouth_dir / "banyux-os.plymouth",
+        plymouth_dir / "splash.script",
+        *sorted(plymouth_dir.glob("*.png")),
+    ]
+    copies.extend((src, plymouth_dst / src.name, 0o644) for src in plymouth_files)
 
     total_bytes = 0
     for src, dst, mode in copies:

@@ -92,6 +92,9 @@ echo "--- Applying Plymouth banyux-os theme and label-pango initramfs hook ---"
 mkdir -p /usr/share/plymouth/themes/banyux-os /etc/initramfs-tools/hooks
 install -m 0644 "${CFG}/plymouth/banyux-os/banyux-os.plymouth" /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth
 install -m 0644 "${CFG}/plymouth/banyux-os/splash.script" /usr/share/plymouth/themes/banyux-os/splash.script
+install -m 0644 "${CFG}/plymouth/banyux-os/"*.png /usr/share/plymouth/themes/banyux-os/
+update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth 200
+update-alternatives --set default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth
 
 cat > /etc/initramfs-tools/hooks/banyux-plymouth-label <<'EOF'
 #!/bin/sh
