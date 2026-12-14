@@ -7,10 +7,10 @@ Window.SetBackgroundTopColor(0.0549, 0.0941, 0.1882);
 Window.SetBackgroundBottomColor(0.0549, 0.0941, 0.1882);
 
 # Optical spacing & shared strip metrics matching generate-plymouth-assets.py.
-GAP_B_ANYUX = -1;
+GAP_B_ANYUX = 2;
 GAP_ANYUX_OS = 18;
-LOGO_TARGET_H = 76;
-BASELINE_Y = 94;
+LOGO_TARGET_H = 55;
+BASELINE_Y = 92;
 PILL_CORE_W = 92;
 PILL_PAD_X = 12;
 PILL_PAD_Y = 10;
@@ -94,18 +94,18 @@ fun render_scene() {
     anyux_target_x = b_target_x + imgs.b_w + GAP_B_ANYUX;
     os_target_x = anyux_target_x + imgs.anyux_w + GAP_ANYUX_OS;
 
-    slide_t = ease_out_quart((state.tick - 42) / 40.0);
+    slide_t = ease_out_quart((state.tick - 42) / 36.0);
     b_x = b_start_x + (b_target_x - b_start_x) * slide_t;
 
-    a_t = (state.tick - 46) / 36.0;
+    a_t = (state.tick - 50) / 34.0;
     a_ease = ease_out_quart(a_t);
     a_alpha = ease_in_out_cubic(clamp01(a_t * 1.45));
-    a_x = anyux_target_x + 48 * (1.0 - a_ease);
+    a_x = Math.Max(b_x + imgs.b_w + GAP_B_ANYUX, anyux_target_x + 44 * (1.0 - a_ease));
 
-    o_t = (state.tick - 52) / 36.0;
+    o_t = (state.tick - 56) / 34.0;
     o_ease = ease_out_quart(o_t);
     o_alpha = ease_in_out_cubic(clamp01(o_t * 1.45));
-    o_x = os_target_x + 64 * (1.0 - o_ease);
+    o_x = Math.Max(a_x + imgs.anyux_w + GAP_ANYUX_OS, os_target_x + 56 * (1.0 - o_ease));
 
     glow_fade = 0.35 + 0.65 * ease_in_out_cubic(state.tick / 18.0);
     glow_alpha = glow_fade * (0.78 + 0.22 * Math.Sin(state.tick * 0.08));
@@ -125,14 +125,14 @@ fun render_scene() {
     sprites.b.SetOpacity(1);
 
     track_x = center_x - imgs.track_w / 2;
-    track_y = lockup_y + imgs.b_h + 22;
+    track_y = lockup_y + imgs.b_h + 18;
 
     if (state.status == "normal") {
-        loader_alpha = ease_in_out_cubic((state.tick - 84) / 16.0);
+        loader_alpha = ease_in_out_cubic((state.tick - 86) / 16.0);
         sprites.track.SetPosition(Math.Int(track_x), Math.Int(track_y), 5);
         sprites.track.SetOpacity(loader_alpha);
 
-        phase_ticks = Math.Max(0, state.tick - 84);
+        phase_ticks = Math.Max(0, state.tick - 86);
         pos = 0.5 - 0.5 * Math.Cos(phase_ticks * Math.Pi / 75.0);
         travel = imgs.track_w - PILL_CORE_W;
         pill_x = track_x - PILL_PAD_X + travel * pos;
@@ -193,8 +193,8 @@ fun hide_message_callback(text) {
 
 fun display_password_callback(prompt, bullets) {
     state.status = "password";
-    if (state.tick < 92) {
-        state.tick = 92;
+    if (state.tick < 94) {
+        state.tick = 94;
     }
     render_scene();
 
@@ -241,8 +241,8 @@ fun display_normal_callback() {
 }
 
 fun quit_callback() {
-    if (state.tick < 92) {
-        state.tick = 92;
+    if (state.tick < 94) {
+        state.tick = 94;
     }
     render_scene();
 }

@@ -27,13 +27,12 @@ DEFAULT_OUT_DIR = REPO_ROOT / "configs" / "plymouth" / "banyux-os"
 
 # Shared lockup geometry at 1x resolution. All lockup sprites use ROW_H so
 # splash.script can align them on a single lockup_y coordinate.
-ROW_H = 128
-BASELINE_Y = 94
-LOGO_TARGET_H = 76
+ROW_H = 116
+BASELINE_Y = 92
+LOGO_TARGET_H = 55
 
 # Exact spacing constants shared with splash.script math.
-# Tight negative offset compensates 1px+2px antialiased canvas margins so "Banyux" reads as one word.
-GAP_B_ANYUX = -1
+GAP_B_ANYUX = 2
 GAP_ANYUX_OS = 18
 
 # Canonical BANYUX splash palette (matches splash.script background).
@@ -55,20 +54,24 @@ PILL_PAD_Y = 10
 
 
 def _render_logo_b(logo_path: Path, out_path: Path) -> Image.Image:
-    """Crop logo.png to opaque bounds and place on a baseline-aligned strip."""
+    """Strip low-alpha halo residue, crop to opaque bounds, and align to BASELINE_Y."""
     src = Image.open(logo_path).convert("RGBA")
-    bbox = src.getbbox()
+    arr = np.array(src, dtype=np.uint8)
+    # Remove invisible background-cutout residue (alpha 1..15) so bbox reflects visible glyph ink.
+    arr[..., 3] = np.where(arr[..., 3] < 16, 0, arr[..., 3])
+    cleaned = Image.fromarray(arr, mode="RGBA")
+    bbox = cleaned.getbbox()
     if bbox is None:
         raise ValueError(f"Logo image has no opaque pixels: {logo_path}")
 
-    cropped = src.crop(bbox)
+    cropped = cleaned.crop(bbox)
     cw, ch = cropped.size
     target_w = max(1, round(cw * LOGO_TARGET_H / ch))
 
     # Supersample downscale cleanly; leave 1px side margin for anti-aliased edges.
     resized = cropped.resize((target_w, LOGO_TARGET_H), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", (target_w + 2, ROW_H), (0, 0, 0, 0))
-    paste_y = BASELINE_Y - LOGO_TARGET_H
+    paste_y = BASELINE_Y + 1 - LOGO_TARGET_H
     canvas.alpha_composite(resized, (1, paste_y))
     canvas.save(out_path, optimize=True)
     return canvas
@@ -196,11 +199,11 @@ def _render_loader_track(out_path: Path) -> Image.Image:
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     r = h // 2
-    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=(195, 222, 255, 26))
+    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=(195, 222, 255, 42))
     draw.rounded_rectangle(
         (scale // 2, scale // 2, w - 1 - scale // 2, h - 1 - scale // 2),
         radius=max(1, r - scale // 2),
-        outline=(140, 200, 255, 34),
+        outline=(140, 200, 255, 50),
         width=max(1, scale // 2),
     )
     final = img.resize((TRACK_W, TRACK_H), Image.Resampling.LANCZOS)
@@ -306,18 +309,18 @@ def _render_frame(
     os_target_x = anyux_target_x + a_w + GAP_ANYUX_OS
 
     glow_fade = 0.35 + 0.65 * _ease_in_out_cubic(tick / 18.0)
-    slide_t = _ease_out_quart((tick - 42) / 40.0)
+    slide_t = _ease_out_quart((tick - 42) / 36.0)
     b_x = round(b_start_x + (b_target_x - b_start_x) * slide_t)
 
-    a_t = (tick - 46) / 36.0
+    a_t = (tick - 50) / 34.0
     a_ease = _ease_out_quart(a_t)
     a_alpha = _ease_in_out_cubic(min(1.0, max(0.0, a_t * 1.45)))
-    a_x = round(anyux_target_x + 48.0 * (1.0 - a_ease))
+    a_x = max(b_x + b_w + GAP_B_ANYUX, round(anyux_target_x + 44.0 * (1.0 - a_ease)))
 
-    o_t = (tick - 52) / 36.0
+    o_t = (tick - 56) / 34.0
     o_ease = _ease_out_quart(o_t)
     o_alpha = _ease_in_out_cubic(min(1.0, max(0.0, o_t * 1.45)))
-    o_x = round(os_target_x + 64.0 * (1.0 - o_ease))
+    o_x = max(a_x + a_w + GAP_ANYUX_OS, round(os_target_x + 56.0 * (1.0 - o_ease)))
 
     glow_alpha = glow_fade * (0.78 + 0.22 * math.sin(tick * 0.08))
     glow_x = round(b_x + b_w / 2.0 - glow.width / 2.0)
@@ -330,13 +333,14 @@ def _render_frame(
         frame.alpha_composite(_scale_alpha(os_img, o_alpha), (o_x, lockup_y))
     frame.alpha_composite(logo_b, (b_x, lockup_y))
 
-    loader_alpha = _ease_in_out_cubic((tick - 84) / 16.0)
+    loader_alpha = _ease_in_out_cubic((tick - 86) / 16.0)
     if loader_alpha > 0.01:
         track_x = round(center_x - track.width / 2.0)
-        track_y = round(lockup_y + row_h + 22)
+        track_y = round(lockup_y + row_h + 18)
         frame.alpha_composite(_scale_alpha(track, loader_alpha), (track_x, track_y))
 
-        pos = 0.5 - 0.5 * math.cos(max(0, tick - 84) * math.pi / 75.0)
+        phase_ticks = max(0, tick - 86)
+        pos = 0.5 - 0.5 * math.cos(phase_ticks * math.pi / 75.0)
         travel = TRACK_W - PILL_CORE_W
         pill_x = round(track_x - PILL_PAD_X + travel * pos)
         pill_y = round(track_y - PILL_PAD_Y)
@@ -352,10 +356,10 @@ def _write_previews(preview_dir: Path, assets: dict[str, Image.Image]) -> None:
     keyframes = [
         (24, "0.48s: Solo B Centered"),
         (42, "0.84s: Transition Starts"),
-        (54, "1.08s: B Slides Left + anyux"),
-        (68, "1.36s: OS Follows Smoothly"),
-        (88, "1.76s: Banyux OS Settled"),
-        (124, "2.48s: Loader Active"),
+        (58, "1.16s: B Slides Left + anyux"),
+        (70, "1.40s: OS Follows Smoothly"),
+        (92, "1.84s: Banyux OS Settled"),
+        (128, "2.56s: Loader Active"),
     ]
 
     tile_w, tile_h = 640, 360
