@@ -52,6 +52,8 @@ jobs:
           test -f /usr/share/banyux-os/plymouth/splash.script
           test -f /usr/share/plymouth/themes/banyux-os/splash.script
           test -x /usr/share/initramfs-tools/hooks/banyux-plymouth-label
+          test -f /usr/share/xfce4/applications/xfce4-terminal.desktop
+          test -f /usr/share/xfce4/helpers/banyux-terminal.desktop
           test -f /usr/share/banyux-os/os-release
           sudo apt-get remove -y banyux-desktop-base
 

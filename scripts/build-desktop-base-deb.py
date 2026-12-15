@@ -75,6 +75,102 @@ def build_tar_gz(root_dir: pathlib.Path, mtime: int, include_root_dot: bool = Tr
     return buf.getvalue()
 
 
+def _write_staged_file(path: pathlib.Path, content: str, mode: int) -> int:
+    """Create a staged package file with exact permissions and return its byte size."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    os.chmod(path, mode)
+    return path.stat().st_size
+
+
+def stage_desktop_priorities(pkg_root: pathlib.Path) -> int:
+    """Stage Xfce preferred helpers, defaults, and XDG duplicate-masking overrides."""
+    staged_bytes = 0
+
+    helpers = {
+        "banyux-terminal.desktop": (
+            "[Desktop Entry]\n"
+            "Version=1.0\n"
+            "Encoding=UTF-8\n"
+            "Type=X-XFCE-Helper\n"
+            "Name=BANYUX Terminal\n"
+            "StartupNotify=true\n"
+            "Icon=org.banyux.Terminal\n"
+            "X-XFCE-Binaries=banyux-terminal;\n"
+            "X-XFCE-Category=TerminalEmulator\n"
+            "X-XFCE-Commands=%B;\n"
+            "X-XFCE-CommandsWithParameter=%B -e \"%s\";\n"
+        ),
+        "banyux-files.desktop": (
+            "[Desktop Entry]\n"
+            "Version=1.0\n"
+            "Encoding=UTF-8\n"
+            "Type=X-XFCE-Helper\n"
+            "Name=BANYUX File Manager\n"
+            "StartupNotify=true\n"
+            "Icon=org.banyux.FileManager\n"
+            "X-XFCE-Binaries=banyux-files;\n"
+            "X-XFCE-Category=FileManager\n"
+            "X-XFCE-Commands=%B;\n"
+            "X-XFCE-CommandsWithParameter=%B \"%s\";\n"
+        ),
+        "banyux-browser.desktop": (
+            "[Desktop Entry]\n"
+            "Version=1.0\n"
+            "Encoding=UTF-8\n"
+            "Type=X-XFCE-Helper\n"
+            "Name=BANYUX Browser\n"
+            "StartupNotify=true\n"
+            "Icon=org.banyux.Browser\n"
+            "X-XFCE-Binaries=banyux-browser;\n"
+            "X-XFCE-Category=WebBrowser\n"
+            "X-XFCE-Commands=%B;\n"
+            "X-XFCE-CommandsWithParameter=%B \"%s\";\n"
+        ),
+    }
+    helpers_dir = pkg_root / "usr" / "share" / "xfce4" / "helpers"
+    for fname, body in helpers.items():
+        staged_bytes += _write_staged_file(helpers_dir / fname, body, 0o644)
+
+    helpers_rc = (
+        "WebBrowser=banyux-browser\n"
+        "FileManager=banyux-files\n"
+        "TerminalEmulator=banyux-terminal\n"
+    )
+    for dst in (
+        pkg_root / "etc" / "skel" / ".config" / "xfce4" / "helpers.rc",
+        pkg_root / "usr" / "share" / "banyux-os" / "xfce4" / "helpers.rc",
+    ):
+        staged_bytes += _write_staged_file(dst, helpers_rc, 0o644)
+
+    # XDG_DATA_DIRS on Xfce puts /usr/share/xfce4 ahead of /usr/share, hiding duplicate stock entries cleanly.
+    hidden_stock_apps = (
+        "xfce4-terminal.desktop",
+        "xfce4-terminal-emulator.desktop",
+        "xfce4-terminal-settings.desktop",
+        "xfce4-file-manager.desktop",
+        "thunar.desktop",
+        "thunar-bulk-rename.desktop",
+        "thunar-settings.desktop",
+        "org.gnome.Nautilus.desktop",
+        "xfce4-web-browser.desktop",
+        "xfce4-mail-reader.desktop",
+    )
+    hidden_body = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Hidden Stock Duplicate\n"
+        "Exec=/bin/true\n"
+        "NoDisplay=true\n"
+        "Hidden=true\n"
+    )
+    shadow_dir = pkg_root / "usr" / "share" / "xfce4" / "applications"
+    for desktop_id in hidden_stock_apps:
+        staged_bytes += _write_staged_file(shadow_dir / desktop_id, hidden_body, 0o644)
+
+    return staged_bytes
+
+
 def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
     configs = REPO_ROOT / "configs"
     copies = [
@@ -118,7 +214,6 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
     hook_path = (
         pkg_root / "usr" / "share" / "initramfs-tools" / "hooks" / "banyux-plymouth-label"
     )
-    hook_path.parent.mkdir(parents=True, exist_ok=True)
     hook_text = (
         "#!/bin/sh\n"
         "PREREQ=\"plymouth\"\n"
@@ -140,12 +235,10 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
         "    copy_exec \"${PANGO_SO}\" /usr/lib/x86_64-linux-gnu/plymouth/\n"
         "fi\n"
     )
-    hook_path.write_text(hook_text, encoding="utf-8")
-    os.chmod(hook_path, 0o755)
-    total_bytes += hook_path.stat().st_size
+    total_bytes += _write_staged_file(hook_path, hook_text, 0o755)
+    total_bytes += stage_desktop_priorities(pkg_root)
 
     copyright_path = pkg_root / "usr" / "share" / "doc" / "banyux-desktop-base" / "copyright"
-    copyright_path.parent.mkdir(parents=True, exist_ok=True)
     copyright_text = (
         "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n"
         "Upstream-Name: banyux-os\n"
@@ -156,9 +249,7 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
         " On Debian and Ubuntu systems, the complete text of the GNU General\n"
         " Public License version 3 can be found in '/usr/share/common-licenses/GPL-3'.\n"
     )
-    copyright_path.write_text(copyright_text, encoding="utf-8")
-    os.chmod(copyright_path, 0o644)
-    total_bytes += copyright_path.stat().st_size
+    total_bytes += _write_staged_file(copyright_path, copyright_text, 0o644)
 
     installed_kib = max(1, (total_bytes + 1023) // 1024)
     return installed_kib
@@ -186,16 +277,53 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
     control_path.write_text(control_text, encoding="utf-8")
     os.chmod(control_path, 0o644)
 
+    whisker_favorites = (
+        "org.banyux.Terminal.desktop,org.banyux.FileManager.desktop,"
+        "org.banyux.Browser.desktop,org.banyux.RustBrowser.desktop,"
+        "org.banyux.AppHub.desktop,org.banyux.ControlCenter.desktop,"
+        "org.banyux.Flow.desktop,org.banyux.QuickAction.desktop,"
+        "org.banyux.DesktopRemote.desktop"
+    )
     postinst_text = (
         "#!/bin/sh\n"
         "set -e\n"
         "if [ \"$1\" = \"configure\" ]; then\n"
-        "    if command -v update-alternatives >/dev/null 2>&1 && [ -f /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth ]; then\n"
-        "        update-alternatives --install \\\n"
-        "            /usr/share/plymouth/themes/default.plymouth default.plymouth \\\n"
-        "            /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth 200 || true\n"
-        "        update-alternatives --set \\\n"
-        "            default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth || true\n"
+        "    if command -v update-alternatives >/dev/null 2>&1; then\n"
+        "        if [ -f /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth ]; then\n"
+        "            update-alternatives --install \\\n"
+        "                /usr/share/plymouth/themes/default.plymouth default.plymouth \\\n"
+        "                /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth 200 || true\n"
+        "            update-alternatives --set \\\n"
+        "                default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth || true\n"
+        "        fi\n"
+        "        if [ -x /usr/bin/banyux-terminal ]; then\n"
+        "            update-alternatives --install \\\n"
+        "                /usr/bin/x-terminal-emulator x-terminal-emulator \\\n"
+        "                /usr/bin/banyux-terminal 200 || true\n"
+        "            update-alternatives --set x-terminal-emulator /usr/bin/banyux-terminal || true\n"
+        "        fi\n"
+        "        if [ -x /usr/bin/banyux-browser ]; then\n"
+        "            update-alternatives --install \\\n"
+        "                /usr/bin/x-www-browser x-www-browser \\\n"
+        "                /usr/bin/banyux-browser 200 || true\n"
+        "            update-alternatives --set x-www-browser /usr/bin/banyux-browser || true\n"
+        "            update-alternatives --install \\\n"
+        "                /usr/bin/gnome-www-browser gnome-www-browser \\\n"
+        "                /usr/bin/banyux-browser 200 || true\n"
+        "            update-alternatives --set gnome-www-browser /usr/bin/banyux-browser || true\n"
+        "        fi\n"
+        "    fi\n"
+        "    if [ -d /etc/xdg/xfce4 ] && [ -f /usr/share/banyux-os/xfce4/helpers.rc ]; then\n"
+        "        cp -f /usr/share/banyux-os/xfce4/helpers.rc /etc/xdg/xfce4/helpers.rc || true\n"
+        "        chmod 0644 /etc/xdg/xfce4/helpers.rc || true\n"
+        "    fi\n"
+        "    if [ -d /etc/xdg/xfce4/whiskermenu ]; then\n"
+        "        touch /etc/xdg/xfce4/whiskermenu/defaults.rc\n"
+        "        if grep -q '^favorites=' /etc/xdg/xfce4/whiskermenu/defaults.rc; then\n"
+        f"            sed -i 's|^favorites=.*|favorites={whisker_favorites}|' /etc/xdg/xfce4/whiskermenu/defaults.rc || true\n"
+        "        else\n"
+        f"            printf '%s\\n' 'favorites={whisker_favorites}' >> /etc/xdg/xfce4/whiskermenu/defaults.rc || true\n"
+        "        fi\n"
         "    fi\n"
         "    if command -v update-initramfs >/dev/null 2>&1 && [ -d /boot ]; then\n"
         "        if ls /boot/initrd.img-* >/dev/null 2>&1; then\n"
@@ -205,9 +333,7 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
         "fi\n"
         "exit 0\n"
     )
-    postinst_path = control_dir / "postinst"
-    postinst_path.write_text(postinst_text, encoding="utf-8")
-    os.chmod(postinst_path, 0o755)
+    _write_staged_file(control_dir / "postinst", postinst_text, 0o755)
 
     prerm_text = (
         "#!/bin/sh\n"
@@ -216,13 +342,14 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
         "    if command -v update-alternatives >/dev/null 2>&1; then\n"
         "        update-alternatives --remove \\\n"
         "            default.plymouth /usr/share/plymouth/themes/banyux-os/banyux-os.plymouth || true\n"
+        "        update-alternatives --remove x-terminal-emulator /usr/bin/banyux-terminal || true\n"
+        "        update-alternatives --remove x-www-browser /usr/bin/banyux-browser || true\n"
+        "        update-alternatives --remove gnome-www-browser /usr/bin/banyux-browser || true\n"
         "    fi\n"
         "fi\n"
         "exit 0\n"
     )
-    prerm_path = control_dir / "prerm"
-    prerm_path.write_text(prerm_text, encoding="utf-8")
-    os.chmod(prerm_path, 0o755)
+    _write_staged_file(control_dir / "prerm", prerm_text, 0o755)
 
 
 def build_deb(out_dir: pathlib.Path, version: str) -> pathlib.Path:
