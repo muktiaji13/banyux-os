@@ -54,6 +54,8 @@ jobs:
           test -x /usr/share/initramfs-tools/hooks/banyux-plymouth-label
           test -f /usr/share/xfce4/applications/xfce4-terminal.desktop
           test -f /usr/share/xfce4/helpers/banyux-terminal.desktop
+          test -f /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+          test -f /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
           test -f /usr/share/banyux-os/os-release
           sudo apt-get remove -y banyux-desktop-base
 

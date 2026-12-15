@@ -85,8 +85,21 @@ echo "--- Applying OS identity, Casper config, and MIME associations ---"
 install -m 0644 "${CFG}/os-release" /usr/lib/os-release
 ln -sf ../usr/lib/os-release /etc/os-release
 install -m 0644 "${CFG}/casper.conf" /etc/casper.conf
-mkdir -p /etc/skel/.config
+mkdir -p /etc/skel/.config /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
 install -m 0644 "${CFG}/mimeapps.list" /etc/skel/.config/mimeapps.list
+install -m 0644 "${CFG}/xfce4/xfce4-panel.xml" /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+install -m 0644 "${CFG}/xfce4/xfce4-power-manager.xml" /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
+if [ -d /etc/xdg/xfce4/panel ]; then
+  install -m 0644 "${CFG}/xfce4/xfce4-panel.xml" /etc/xdg/xfce4/panel/default.xml
+fi
+
+echo "--- Ensuring panel applets (volume, brightness, battery percentage, Wi-Fi tray) ---"
+if command -v apt-get >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    xfce4-pulseaudio-plugin xfce4-power-manager xfce4-power-manager-plugins \
+    network-manager-gnome brightnessctl
+fi
 
 echo "--- Applying Plymouth banyux-os theme and label-pango initramfs hook ---"
 mkdir -p /usr/share/plymouth/themes/banyux-os /etc/initramfs-tools/hooks

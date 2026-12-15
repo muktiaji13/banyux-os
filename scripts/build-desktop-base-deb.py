@@ -191,6 +191,23 @@ def stage_package_tree(pkg_root: pathlib.Path, version: str) -> int:
         ),
     ]
 
+    xfce_xml_dir = configs / "xfce4"
+    for xml_name in ("xfce4-panel.xml", "xfce4-power-manager.xml"):
+        copies.extend(
+            [
+                (
+                    xfce_xml_dir / xml_name,
+                    pkg_root / "etc" / "skel" / ".config" / "xfce4" / "xfconf" / "xfce-perchannel-xml" / xml_name,
+                    0o644,
+                ),
+                (
+                    xfce_xml_dir / xml_name,
+                    pkg_root / "usr" / "share" / "banyux-os" / "xfce4" / xml_name,
+                    0o644,
+                ),
+            ]
+        )
+
     plymouth_dir = configs / "plymouth" / "banyux-os"
     plymouth_dst = pkg_root / "usr" / "share" / "banyux-os" / "plymouth"
     theme_dst = pkg_root / "usr" / "share" / "plymouth" / "themes" / "banyux-os"
@@ -265,7 +282,8 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
         f"Installed-Size: {installed_kib}\n"
         "Depends: base-files\n"
         "Recommends: zsh, zsh-autosuggestions, zsh-syntax-highlighting\n"
-        "Suggests: plymouth, plymouth-label, initramfs-tools\n"
+        "Suggests: plymouth, plymouth-label, initramfs-tools, xfce4-pulseaudio-plugin, "
+        "xfce4-power-manager, xfce4-power-manager-plugins, network-manager-gnome, brightnessctl\n"
         "Section: metapackages\n"
         "Priority: optional\n"
         "Homepage: https://github.com/muktiaji13/banyux-os\n"
@@ -316,6 +334,14 @@ def write_control_dir(control_dir: pathlib.Path, version: str, installed_kib: in
         "    if [ -d /etc/xdg/xfce4 ] && [ -f /usr/share/banyux-os/xfce4/helpers.rc ]; then\n"
         "        cp -f /usr/share/banyux-os/xfce4/helpers.rc /etc/xdg/xfce4/helpers.rc || true\n"
         "        chmod 0644 /etc/xdg/xfce4/helpers.rc || true\n"
+        "    fi\n"
+        "    if [ -d /etc/xdg/xfce4/panel ] && [ -f /usr/share/banyux-os/xfce4/xfce4-panel.xml ]; then\n"
+        "        cp -f /usr/share/banyux-os/xfce4/xfce4-panel.xml /etc/xdg/xfce4/panel/default.xml || true\n"
+        "        chmod 0644 /etc/xdg/xfce4/panel/default.xml || true\n"
+        "    fi\n"
+        "    if [ -d /etc/xdg/xfce4/xfconf/xfce-perchannel-xml ] && [ ! -f /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml ] && [ -f /usr/share/banyux-os/xfce4/xfce4-power-manager.xml ]; then\n"
+        "        cp -f /usr/share/banyux-os/xfce4/xfce4-power-manager.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml || true\n"
+        "        chmod 0644 /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml || true\n"
         "    fi\n"
         "    if [ -d /etc/xdg/xfce4/whiskermenu ]; then\n"
         "        touch /etc/xdg/xfce4/whiskermenu/defaults.rc\n"
